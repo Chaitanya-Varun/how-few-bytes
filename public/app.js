@@ -336,6 +336,8 @@ function picBlock(r) {
 		${decoderNote(r.decoder)}`;
 }
 
+const matchesAnswer = (r, c) => c === r.answer || (r.alsoAccepted ?? []).includes(c);
+
 function solvedFeed(r) {
 	if (!r.solved.length) return `<p class="muted center">Nobody has it yet.</p>`;
 	return `<ul class="feed">${r.solved
@@ -354,10 +356,16 @@ function revealScreen(s) {
 					.map((g) => judgeRow(g))
 					.join("")}</ul>`
 			: `<p class="muted center">Guesses will appear here. Tap ✓ to accept a close one.</p>`;
+		// The photographer sees exactly what the guessers see (same picture, same options), plus the answer and the guesses
+		const choices = r.choices
+			? `<div class="choices">${r.choices.map((c) => `<button type="button" class="choice ${matchesAnswer(r, c) ? "on" : ""}" disabled>${esc(c)}</button>`).join("")}</div>`
+			: "";
 		return [
 			["top", header(s)],
 			["pic", picBlock(r)],
-			["answer", `<p class="yours">${r.mode === "imagine" ? "Imagining" : "Your answer"}: <b>${esc(r.answer)}</b>${r.alsoAccepted?.length ? ` · also ${r.alsoAccepted.map(esc).join(", ")}` : ""} · Bet: <b class="mono">${r.call === null ? "none" : bytesLabel(r.call)}</b>${r.choices ? ` · <b>multiple choice</b>` : ""}</p>`],
+			["choices", choices],
+			["answer", `<p class="yours">${r.mode === "imagine" ? "Imagining" : "Your answer"}: <b>${esc(r.answer)}</b>${r.alsoAccepted?.length ? ` · also ${r.alsoAccepted.map(esc).join(", ")}` : ""}${s.hostOnly ? "" : ` · Bet: <b class="mono">${r.call === null ? "none" : bytesLabel(r.call)}</b>`}${r.choices ? ` · <b>multiple choice</b>` : ""}</p>`],
+			["solved", solvedFeed(r)],
 			["judge", `<h3>Live guesses</h3>${list}`],
 		];
 	}
