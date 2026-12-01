@@ -188,7 +188,7 @@ function decoderNote(d) {
 		return `<p class="decoder flextok">Imagined by <b>FlexAR</b> on the host laptop: it wrote the 256 tokens itself and FlexTok developed the first 1, 2, 4 … 256 of them.</p>`;
 	return d === "flextok"
 		? `<p class="decoder flextok">Developed by <b>FlexTok</b> on the host laptop: ${RUNGS.length} prefixes of one token list, 2 bytes per token.</p>`
-		: `<p class="decoder">Stand-in decoder: <b>equal-byte down-sampling</b>, the classical baseline FlexTok has to beat.</p>`;
+		: "";
 }
 
 function verdictTag(g) {
