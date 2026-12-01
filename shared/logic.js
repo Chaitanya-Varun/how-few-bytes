@@ -17,7 +17,8 @@ export const GRACE_MS = 400; // guesses are judged at the rung shown this long a
 export const MAX_ALTERNATES = 6;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
-export const HOST_ONLY_ROUNDS = 5; // rounds in a host-only game (the host shares every picture)
+export const HOST_ONLY_ROUNDS = 3; // default rounds in a host-only game (the host shares every picture)
+export const MAX_HOST_ONLY_ROUNDS = 20;
 
 export class GameError extends Error {
 	constructor(message, status = 400) {
@@ -58,6 +59,7 @@ export function createRoom(code, hostName, now) {
 		phase: "lobby",
 		players: [host],
 		hostOnly: false, // the host only shares pictures; everyone else guesses, the host doesn't score
+		hostRounds: HOST_ONLY_ROUNDS, // how many pictures the host shares in that mode
 		order: [],
 		laps: 1,
 		roundIndex: 0,
@@ -107,10 +109,15 @@ export function totalRounds(room) {
 	return room.order.length * room.laps;
 }
 
-export function setHostOnly(room, playerId, on) {
+export function setHostOnly(room, playerId, on, rounds) {
 	if (room.hostId !== playerId) throw new GameError("Only the host can change that.", 403);
 	if (room.phase !== "lobby") throw new GameError("The game has already started.");
-	room.hostOnly = Boolean(on);
+	if (on !== undefined) room.hostOnly = Boolean(on);
+	if (rounds !== undefined) {
+		const n = Number(rounds);
+		if (!Number.isInteger(n) || n < 1 || n > MAX_HOST_ONLY_ROUNDS) throw new GameError(`Pick 1 to ${MAX_HOST_ONLY_ROUNDS} rounds.`);
+		room.hostRounds = n;
+	}
 }
 
 export function startGame(room, playerId, now) {
@@ -119,7 +126,7 @@ export function startGame(room, playerId, now) {
 	if (room.players.length < MIN_PLAYERS) throw new GameError("You need at least 2 players.");
 	if (room.hostOnly) {
 		room.order = [room.hostId];
-		room.laps = HOST_ONLY_ROUNDS;
+		room.laps = room.hostRounds ?? HOST_ONLY_ROUNDS;
 	} else {
 		room.order = room.players.map((p) => p.id);
 		room.laps = room.players.length <= 3 ? 2 : 1;
@@ -518,6 +525,7 @@ export function view(room, playerId, now) {
 		totalRounds: totalRounds(room),
 		laps: room.laps,
 		hostOnly: room.hostOnly,
+		hostRounds: room.hostRounds ?? HOST_ONLY_ROUNDS,
 		round: null,
 	};
 	if (r && ["shoot", "develop", "reveal", "roundEnd"].includes(room.phase)) out.round = roundView(room, r, me, now);

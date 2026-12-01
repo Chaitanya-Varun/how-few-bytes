@@ -242,3 +242,7 @@ details .judge { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) {
 	* { animation: none !important; transition: none !important; }
 }
+
+/* host-only round count, under the lobby toggle */
+.rounds { margin: 0 0 12px; }
+.rounds input { width: 110px; display: block; margin-top: 6px; }

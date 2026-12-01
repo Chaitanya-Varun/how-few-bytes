@@ -170,10 +170,15 @@ const reveal = async (g) => {
 	const as = (p, params) => call({ ...params, code: h.code, pid: p.pid, token: p.token });
 	assert.equal((await as(a, { action: "hostonly", on: true })).status, 403, "only the host flips the toggle");
 	assert.equal((await as(h, { action: "hostonly", on: true })).status, 200);
-	assert.equal((await as(a, { action: "state" })).json.hostOnly, true, "everyone sees the setting");
+	let s = (await as(a, { action: "state" })).json;
+	assert.equal(s.hostOnly, true, "everyone sees the setting");
+	assert.equal(s.hostRounds, 3, "3 rounds by default");
+	assert.equal((await as(h, { action: "hostonly", rounds: 0 })).status, 400, "at least 1 round");
+	assert.equal((await as(h, { action: "hostonly", rounds: 4 })).status, 200);
 	assert.equal((await as(h, { action: "start" })).status, 200);
-	let s = (await as(h, { action: "state" })).json;
-	assert.equal(s.totalRounds, G.HOST_ONLY_ROUNDS);
+	s = (await as(h, { action: "state" })).json;
+	assert.equal(s.totalRounds, 4, "the host's round count is used");
+	assert.equal((await as(h, { action: "hostonly", rounds: 2 })).status, 400, "can't change it mid-game");
 	assert.equal(s.round.photographer, "Host");
 	for (let round = 1; round <= 2; round++) {
 		const r = await as(h, { action: "photo", photo: JPEG, ladder: Array(9).fill(JPEG), answer: "dog", call: 3 });

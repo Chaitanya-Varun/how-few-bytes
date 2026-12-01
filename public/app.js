@@ -6,7 +6,6 @@ import { standinLadder, describe, RUNGS } from "./standin.js";
 
 const API = "/.netlify/functions/game";
 const POINTS = [100, 90, 80, 70, 60, 50, 40, 30, 20];
-const HOST_ONLY_ROUNDS = 5; // keep in step with shared/logic.js
 const POLL_MS = 1000;
 const app = document.getElementById("app");
 
@@ -167,7 +166,7 @@ const HOWTO = `
 		<li><b>Score.</b> The fewer bytes you needed, the more you get: 100 points at 2 bytes, down to 20 at 512.</li>
 		<li><b>Photographer.</b> Earns half the best guesser's points, plus 25 for betting on the exact level where someone first gets it.</li>
 		<li><b>Winning.</b> Everyone shoots once (twice with 2–3 players). Most points wins; ties go to whoever needed fewer bytes.</li>
-		<li><b>Host only shares.</b> A lobby toggle for the host: they send every picture (5 rounds), stay out of the scoring and the bet, and everyone else competes.</li>
+		<li><b>Host only shares.</b> A lobby toggle for the host: they send every picture (as many rounds as they choose, 3 by default), stay out of the scoring and the bet, and everyone else competes.</li>
 	</ol>
 </details>`;
 
@@ -229,11 +228,14 @@ function lobbyScreen(s) {
 	const host = s.players.find((p) => p.id === s.hostId);
 	const n = s.players.length;
 	const modeNote = s.hostOnly
-		? `${esc(host?.name)} shares every picture (${HOST_ONLY_ROUNDS} rounds) and doesn't score; everyone else guesses.`
+		? `${esc(host?.name)} shares every picture (${s.hostRounds} round${s.hostRounds === 1 ? "" : "s"}) and doesn't score; everyone else guesses.`
 		: n <= 3
 			? "With 2–3 players everyone shoots twice."
 			: "Everyone shoots once.";
-	const toggle = `<label class="check"><input type="checkbox" id="hostOnly" ${s.hostOnly ? "checked" : ""} ${s.you.isHost ? "" : "disabled"}> <span><b>Host only shares</b> <span class="muted">· the host sends every picture and doesn't play, everyone else guesses</span></span></label>`;
+	const rounds = s.hostOnly
+		? `<label class="field rounds">How many pictures will you share? <span class="muted">(1–20)</span><input type="number" id="hostRounds" inputmode="numeric" min="1" max="20" value="${s.hostRounds}" ${s.you.isHost ? "" : "disabled"}></label>`
+		: "";
+	const toggle = `<label class="check"><input type="checkbox" id="hostOnly" ${s.hostOnly ? "checked" : ""} ${s.you.isHost ? "" : "disabled"}> <span><b>Host only shares</b> <span class="muted">· the host sends every picture and doesn't play, everyone else guesses</span></span></label>${rounds}`;
 	const start = s.you.isHost
 		? `${toggle}<button class="primary big" data-act="start" ${n < 2 ? "disabled" : ""}>${n < 2 ? "Waiting for at least 1 more player" : `Start game · ${n} players`}</button>
 		   <p class="muted center">${modeNote}</p>`
@@ -816,6 +818,11 @@ app.addEventListener("change", (e) => {
 	if (e.target.id === "file" && e.target.files[0]) useFile(e.target.files[0]);
 	if (e.target.id === "mcToggle") updateShootControls();
 	if (e.target.id === "hostOnly") run(() => api("hostonly", { on: e.target.checked }));
+	if (e.target.id === "hostRounds") {
+		const n = Math.min(20, Math.max(1, Math.round(Number(e.target.value) || 1)));
+		e.target.value = n;
+		run(() => api("hostonly", { rounds: n }));
+	}
 });
 
 app.addEventListener("input", (e) => {

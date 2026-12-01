@@ -10,7 +10,7 @@ something (or has FlexAR imagine it) and the others name it from as few bytes as
    something and secretly type what it is, plus any other answers they'd accept ("mug, cup"). On the laptop they can
    instead pick **Imagine**: choose one of the 1000 ImageNet classes and FlexAR writes the picture's tokens from scratch
    (the class name and its synonyms are the answers). Adding 3 decoys makes the round **multiple choice**.
-   **Host only shares** (a lobby toggle) makes the host the photographer for all 5 rounds, out of the scoring and the
+   **Host only shares** (a lobby toggle) makes the host the photographer for every round (they pick how many, 3 by default), out of the scoring and the
    bet, so the room competes on pictures one person picks.
 2. **Call it (optional).** The photographer bets on the byte level at which someone will first guess right.
 3. **Develop.** The photo is cut to its first *k* FlexTok tokens (2 bytes each) and developed at 9 levels:
