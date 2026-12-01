@@ -201,7 +201,7 @@ function homeScreen() {
 	const name = loadJSON("hfb-name") ?? "";
 	const code = new URLSearchParams(location.search).get("room") ?? "";
 	const live = [info.decoder === "flextok" && "FlexTok", info.imagine && "FlexAR", info.judge && "CLIP"].filter(Boolean);
-	const badge = live.length ? `<span class="badge live">● ${live.join(" + ")} live on the host laptop</span>` : `<span class="badge">Stand-in decoder (no FlexTok on this server)</span>`;
+	const badge = live.length ? `<span class="badge live">● ${live.join(" + ")} live on the host laptop</span>` : "";
 	return [
 		[
 			"hero",
