@@ -6,6 +6,7 @@ import { standinLadder, describe, RUNGS } from "./standin.js";
 
 const API = "/.netlify/functions/game";
 const POINTS = [100, 90, 80, 70, 60, 50, 40, 30, 20];
+const HOST_ONLY_ROUNDS = 5; // keep in step with shared/logic.js
 const POLL_MS = 1000;
 const app = document.getElementById("app");
 
@@ -166,6 +167,7 @@ const HOWTO = `
 		<li><b>Score.</b> The fewer bytes you needed, the more you get: 100 points at 2 bytes, down to 20 at 512.</li>
 		<li><b>Photographer.</b> Earns half the best guesser's points, plus 25 for betting on the exact level where someone first gets it.</li>
 		<li><b>Winning.</b> Everyone shoots once (twice with 2–3 players). Most points wins; ties go to whoever needed fewer bytes.</li>
+		<li><b>Host only shares.</b> A lobby toggle for the host: they send every picture (5 rounds), stay out of the scoring and the bet, and everyone else competes.</li>
 	</ol>
 </details>`;
 
@@ -226,10 +228,16 @@ function lobbyScreen(s) {
 	const link = `${location.origin}${location.pathname}?room=${s.code}`;
 	const host = s.players.find((p) => p.id === s.hostId);
 	const n = s.players.length;
+	const modeNote = s.hostOnly
+		? `${esc(host?.name)} shares every picture (${HOST_ONLY_ROUNDS} rounds) and doesn't score; everyone else guesses.`
+		: n <= 3
+			? "With 2–3 players everyone shoots twice."
+			: "Everyone shoots once.";
+	const toggle = `<label class="check"><input type="checkbox" id="hostOnly" ${s.hostOnly ? "checked" : ""} ${s.you.isHost ? "" : "disabled"}> <span><b>Host only shares</b> <span class="muted">· the host sends every picture and doesn't play, everyone else guesses</span></span></label>`;
 	const start = s.you.isHost
-		? `<button class="primary big" data-act="start" ${n < 2 ? "disabled" : ""}>${n < 2 ? "Waiting for at least 1 more player" : `Start game · ${n} players`}</button>
-		   <p class="muted center">${n <= 3 ? "With 2–3 players everyone shoots twice." : "Everyone shoots once."}</p>`
-		: `<p class="waiting">Waiting for ${esc(host?.name)} to start…</p>`;
+		? `${toggle}<button class="primary big" data-act="start" ${n < 2 ? "disabled" : ""}>${n < 2 ? "Waiting for at least 1 more player" : `Start game · ${n} players`}</button>
+		   <p class="muted center">${modeNote}</p>`
+		: `${toggle}<p class="waiting">Waiting for ${esc(host?.name)} to start…</p><p class="muted center">${modeNote}</p>`;
 	return [
 		["top", header(s)],
 		[
@@ -258,7 +266,7 @@ function shootMeScreen(s) {
 		: "";
 	return [
 		["top", header(s)],
-		["title", `<div class="title"><h2>Your turn</h2><span class="timer mono" data-until="${s.phaseEndsAt}"></span></div>${tabs}
+		["title", `<div class="title"><h2>${s.hostOnly ? `Share a picture · round ${s.roundNumber}/${s.totalRounds}` : "Your turn"}</h2><span class="timer mono" data-until="${s.phaseEndsAt}"></span></div>${tabs}
 			<p class="muted" id="modeHint"></p>`],
 		[
 			"cam",
@@ -288,8 +296,8 @@ function shootMeScreen(s) {
 					<input id="decoy2" maxlength="40" autocomplete="off" placeholder="Decoy 2">
 					<input id="decoy3" maxlength="40" autocomplete="off" placeholder="Decoy 3">
 				</div>
-				<p class="field-label">Call it: at how many bytes will someone first get it? <span class="muted">+25 if you're exactly right</span></p>
-				<div class="chips">${chips}</div>
+				${s.hostOnly ? "" : `<p class="field-label">Call it: at how many bytes will someone first get it? <span class="muted">+25 if you're exactly right</span></p>
+				<div class="chips">${chips}</div>`}
 				<button class="primary big" id="sendBtn">Send it</button>
 			</form>`,
 		],
@@ -799,6 +807,7 @@ app.addEventListener("submit", (e) => {
 app.addEventListener("change", (e) => {
 	if (e.target.id === "file" && e.target.files[0]) useFile(e.target.files[0]);
 	if (e.target.id === "mcToggle") updateShootControls();
+	if (e.target.id === "hostOnly") run(() => api("hostonly", { on: e.target.checked }));
 });
 
 app.addEventListener("input", (e) => {

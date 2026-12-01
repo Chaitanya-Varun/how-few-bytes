@@ -17,6 +17,7 @@ export const GRACE_MS = 400; // guesses are judged at the rung shown this long a
 export const MAX_ALTERNATES = 6;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
+export const HOST_ONLY_ROUNDS = 5; // rounds in a host-only game (the host shares every picture)
 
 export class GameError extends Error {
 	constructor(message, status = 400) {
@@ -56,6 +57,7 @@ export function createRoom(code, hostName, now) {
 		hostId: host.id,
 		phase: "lobby",
 		players: [host],
+		hostOnly: false, // the host only shares pictures; everyone else guesses, the host doesn't score
 		order: [],
 		laps: 1,
 		roundIndex: 0,
@@ -105,12 +107,23 @@ export function totalRounds(room) {
 	return room.order.length * room.laps;
 }
 
+export function setHostOnly(room, playerId, on) {
+	if (room.hostId !== playerId) throw new GameError("Only the host can change that.", 403);
+	if (room.phase !== "lobby") throw new GameError("The game has already started.");
+	room.hostOnly = Boolean(on);
+}
+
 export function startGame(room, playerId, now) {
 	if (room.hostId !== playerId) throw new GameError("Only the host can start the game.", 403);
 	if (room.phase !== "lobby") throw new GameError("The game has already started.");
 	if (room.players.length < MIN_PLAYERS) throw new GameError("You need at least 2 players.");
-	room.order = room.players.map((p) => p.id);
-	room.laps = room.players.length <= 3 ? 2 : 1;
+	if (room.hostOnly) {
+		room.order = [room.hostId];
+		room.laps = HOST_ONLY_ROUNDS;
+	} else {
+		room.order = room.players.map((p) => p.id);
+		room.laps = room.players.length <= 3 ? 2 : 1;
+	}
 	room.rounds = [];
 	room.roundIndex = -1;
 	nextRound(room, now);
@@ -124,6 +137,7 @@ function nextRound(room, now) {
 			room.rounds[room.roundIndex] = {
 				id: randomId(10),
 				photographerId,
+				hostOnly: room.hostOnly, // the photographer is just sharing: no points, no bet
 				mode: null, // "camera" (a photo through FlexTok) or "imagine" (FlexAR from a class)
 				answer: null,
 				answers: [], // everything accepted: the answer, alternates, class synonyms
@@ -271,6 +285,7 @@ export function cleanSetup(s = {}) {
 
 // The photographer has sent their round and the laptop is now developing it
 export function beginDevelop(room, playerId, setup, now) {
+	if (room.hostOnly) setup = { ...setup, call: null };
 	const r = requirePhotographer(room, playerId, ["shoot"]);
 	Object.assign(r, setup);
 	room.phase = "develop";
@@ -287,6 +302,7 @@ export function cancelDevelop(room, playerId, now) {
 // The first rung is stored; the countdown runs from when the round was sent (sentAt), so time
 // spent developing counts toward it
 export function beginReveal(room, playerId, setup, decoder, now, sentAt = now) {
+	if (room.hostOnly) setup = { ...setup, call: null };
 	const r = requirePhotographer(room, playerId, ["shoot", "develop"]);
 	Object.assign(r, setup);
 	r.decoder = decoder;
@@ -435,12 +451,14 @@ export function scoreRound(round) {
 		firstRung = firstRung === null ? rung : Math.min(firstRung, rung);
 	}
 	const callHit = round.call !== null && firstRung !== null && round.call === firstRung;
-	pts[round.photographerId] = Math.round(top / 2) + (callHit ? CALL_BONUS : 0);
+	if (!round.hostOnly) pts[round.photographerId] = Math.round(top / 2) + (callHit ? CALL_BONUS : 0);
 	return { pts, best, firstRung, callHit };
 }
 
 export function standings(room) {
-	const rows = room.players.map((p) => ({ id: p.id, name: p.name, score: 0, bytes: [] }));
+	const rows = room.players
+		.filter((p) => !(room.hostOnly && p.id === room.hostId))
+		.map((p) => ({ id: p.id, name: p.name, score: 0, bytes: [] }));
 	const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
 	for (const round of room.rounds) {
 		if (!round || round.endedAt === null || round.skipped) continue;
@@ -499,6 +517,7 @@ export function view(room, playerId, now) {
 		roundNumber: room.phase === "lobby" ? 0 : Math.min(room.roundIndex + 1, totalRounds(room)),
 		totalRounds: totalRounds(room),
 		laps: room.laps,
+		hostOnly: room.hostOnly,
 		round: null,
 	};
 	if (r && ["shoot", "develop", "reveal", "roundEnd"].includes(room.phase)) out.round = roundView(room, r, me, now);
@@ -565,7 +584,7 @@ function roundView(room, r, me, now) {
 		const s = scoreRound(r);
 		v.roundPoints = room.players
 			.map((p) => ({ name: p.name, pts: s.pts[p.id] ?? 0, isPhotographer: p.id === r.photographerId }))
-			.filter((x) => x.pts > 0 || x.isPhotographer);
+			.filter((x) => x.pts > 0 || (x.isPhotographer && !r.hostOnly));
 		v.firstRung = s.firstRung;
 		v.callHit = s.callHit;
 	}

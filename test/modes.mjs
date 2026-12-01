@@ -159,3 +159,43 @@ const reveal = async (g) => {
 	assert.equal((await n.as(0, { action: "photo", photo: JPEG, ladder: Array(9).fill(JPEG), answer: "x" })).status, 200);
 	console.log("imagine rounds: ok");
 }
+
+// ---- Host-only mode: the host shares every picture, doesn't score, the rest guess ------------
+{
+	const store = memoryStore();
+	const call = (params) => handle({ params }, { store, now });
+	const h = (await call({ action: "create", name: "Host" })).json;
+	const a = (await call({ action: "join", code: h.code, name: "Ann" })).json;
+	const b = (await call({ action: "join", code: h.code, name: "Bo" })).json;
+	const as = (p, params) => call({ ...params, code: h.code, pid: p.pid, token: p.token });
+	assert.equal((await as(a, { action: "hostonly", on: true })).status, 403, "only the host flips the toggle");
+	assert.equal((await as(h, { action: "hostonly", on: true })).status, 200);
+	assert.equal((await as(a, { action: "state" })).json.hostOnly, true, "everyone sees the setting");
+	assert.equal((await as(h, { action: "start" })).status, 200);
+	let s = (await as(h, { action: "state" })).json;
+	assert.equal(s.totalRounds, G.HOST_ONLY_ROUNDS);
+	assert.equal(s.round.photographer, "Host");
+	for (let round = 1; round <= 2; round++) {
+		const r = await as(h, { action: "photo", photo: JPEG, ladder: Array(9).fill(JPEG), answer: "dog", call: 3 });
+		assert.equal(r.status, 200, JSON.stringify(r.json));
+		now += G.COUNTDOWN_MS + 100;
+		await Promise.all([h, a, b].map((p) => as(p, { action: "state" })));
+		assert.equal((await as(h, { action: "guess", text: "dog" })).status, 400, "the host can't guess");
+		assert.equal((await as(a, { action: "guess", text: "dog" })).status, 200);
+		assert.equal((await as(b, { action: "guess", text: "dog" })).status, 200);
+		s = (await as(h, { action: "state" })).json;
+		assert.equal(s.phase, "roundEnd", "everyone got it, so the reveal ends");
+		assert.equal(s.round.call, null, "the bet is dropped in host-only rounds");
+		assert.equal((await as(h, { action: "next" })).status, 200);
+		s = (await as(a, { action: "state" })).json;
+		assert.equal(s.round.photographer, "Host", "the host shoots again");
+		assert.equal(s.roundNumber, round + 1);
+	}
+	s = (await as(a, { action: "state" })).json;
+	assert.equal(s.players.find((p) => p.name === "Host").score, 0, "the host scores nothing");
+	assert.equal(s.players.find((p) => p.name === "Ann").score, 2 * G.POINTS[0]);
+	assert.equal(s.players.find((p) => p.name === "Bo").score, 2 * G.POINTS[0]);
+	const room = (await store.getRoom(h.code)).room;
+	assert.ok(G.standings(room).every((x) => x.name !== "Host"), "the host is left out of the standings");
+	console.log("host-only mode: ok");
+}

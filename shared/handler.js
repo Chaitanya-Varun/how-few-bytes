@@ -76,6 +76,8 @@ export async function handle(req, ctx) {
 
 			case "start":
 				return await act(store, code, p, now, (room, me) => G.startGame(room, me.id, now));
+			case "hostonly":
+				return await act(store, code, p, now, (room, me) => G.setHostOnly(room, me.id, p.on));
 			case "leave":
 				return await act(store, code, p, now, (room, me) => G.leaveRoom(room, me.id, now));
 			case "guess":
