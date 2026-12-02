@@ -4,7 +4,8 @@
 // current rung of the picture) is updated by tick() five times a second instead.
 import { standinLadder, describe, RUNGS } from "./standin.js";
 
-const API = "/.netlify/functions/game";
+const API_PATH = "/.netlify/functions/game";
+let API = API_PATH; // this site's own API, unless the host laptop is on (see findLaptop)
 const POINTS = [100, 90, 80, 70, 60, 50, 40, 30, 20];
 const POLL_MS = 1000;
 const app = document.getElementById("app");
@@ -840,7 +841,32 @@ function toast(msg) {
 	toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
 }
 
-api("info")
+// The always-on site can borrow the host laptop's models: scripts/play.sh publishes its tunnel
+// address in live.json, and while that address answers, the whole game talks to the laptop
+// (FlexTok, FlexAR, CLIP) instead of this site's stand-in API.
+async function findLaptop() {
+	if (["localhost", "127.0.0.1"].includes(location.hostname)) return;
+	try {
+		const { url } = await (await fetch("live.json", { cache: "no-store" })).json();
+		const origin = new URL(url).origin;
+		if (origin === location.origin) return;
+		const ctl = new AbortController();
+		const timer = setTimeout(() => ctl.abort(), 4000);
+		const r = await fetch(`${origin}${API_PATH}?action=info`, { cache: "no-store", signal: ctl.signal });
+		clearTimeout(timer);
+		if (r.ok) API = origin + API_PATH;
+	} catch {
+		// no laptop today: play on this site's own API
+	}
+}
+
+findLaptop()
+	.then(() => {
+		// a room lives on one server only, so a session from the other one is no use here
+		if (session && (loadJSON("hfb-api", sessionStorage) ?? API_PATH) !== API) setSession(null);
+		saveJSON("hfb-api", API, sessionStorage);
+		return api("info");
+	})
 	.then((i) => (info = i))
 	.catch(() => {})
 	.finally(() => {

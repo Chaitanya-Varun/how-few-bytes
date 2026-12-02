@@ -51,6 +51,10 @@ Ctrl-C stops everything.
 
 - The models take about a minute to load (FlexTok ~20 s, CLIP ~6 s, FlexAR ~35 s). Until they're ready, the game plays
   with the stand-in decoder, spelling-only judging and no Imagine tab.
+- While `scripts/play.sh` runs, the always-on link uses this laptop too: the script writes its tunnel address to
+  `public/live.json` and redeploys, the page at https://how-few-bytes.netlify.app finds it and sends the whole game to
+  the laptop (FlexTok, FlexAR, CLIP). Stop the script and the site goes back to its own stand-in API. `--no-publish`
+  skips this. The laptop has to stay awake; the tunnel address changes on every start, which is why the script redeploys.
 - `scripts/play.sh --no-flextok` uses the stand-in only. `--local` skips the tunnel (`http://localhost:8787`).
 - `FLEXTOK_PYTHON=/path/to/python` points to a different environment.
 - `decoder/flextok_server.py --decoder-weights ckpt.pt` loads a state dict into `model.decoder`, e.g. your fine-tuned

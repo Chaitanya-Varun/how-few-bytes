@@ -3,3 +3,4 @@ netlify-ready-game.zip
 .netlify/
 .DS_Store
 *.log
+public/live.json

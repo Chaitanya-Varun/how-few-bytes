@@ -17,6 +17,9 @@ const PORT = Number(process.env.PORT ?? 8787);
 const DECODER_URL = process.env.DECODER_URL ?? "http://127.0.0.1:8799";
 const API = "/.netlify/functions/game";
 const MAX_BODY = 6 * 1024 * 1024;
+// Pages allowed to call this API from another origin: the always-on Netlify site borrows the
+// laptop's models through the tunnel (see findLaptop in public/app.js)
+const ALLOW_ORIGINS = (process.env.ALLOW_ORIGINS ?? "https://how-few-bytes.netlify.app").split(",").map((s) => s.trim());
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon" };
 
 const store = memoryStore();
@@ -106,6 +109,15 @@ async function readBody(req) {
 }
 
 async function api(req, res, url) {
+	const origin = req.headers.origin;
+	if (origin && ALLOW_ORIGINS.includes(origin)) {
+		res.setHeader("access-control-allow-origin", origin);
+		res.setHeader("vary", "origin");
+		if (req.method === "OPTIONS") {
+			res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" });
+			return res.end();
+		}
+	}
 	let body = null;
 	if (req.method === "POST") {
 		try {
