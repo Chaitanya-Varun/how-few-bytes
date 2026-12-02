@@ -29,6 +29,7 @@ publish() {
 }
 cleanup() {
 	kill $(jobs -p) 2> /dev/null || true
+	pkill -f "cloudflared tunnel --no-autoupdate --url http://localhost:$PORT" 2> /dev/null || true
 	if [ -f public/live.json ]; then
 		echo "Pointing $SITE back at its own stand-in API..."
 		publish "" || echo "  couldn't redeploy; the site falls back on its own when this laptop stops answering"
@@ -43,16 +44,26 @@ fi
 PORT="$PORT" ALLOW_ORIGINS="$SITE" node server/local.js &
 
 if [ "$TUNNEL" = 1 ]; then
-	cloudflared tunnel --no-autoupdate --url "http://localhost:$PORT" 2>&1 |
-		grep --line-buffered -oE 'https://[a-z0-9-]+\.trycloudflare\.com' |
-		while read -r url; do
-			[ "$url" = "${seen:-}" ] && continue
-			seen="$url"
-			if [ "$PUBLISH" = 1 ] && command -v netlify > /dev/null && publish "$url"; then
-				printf '\n  Share this link with the players:  %s\n  (it is using this laptop through %s)\n\n' "$SITE" "$url"
-			else
-				printf '\n  Share this link with the players:  %s\n\n' "$url"
-			fi
-		done &
+	# Quick tunnels sometimes fail to start or drop: keep one up for as long as the game runs,
+	# and re-publish whenever the address changes
+	(
+		log="$(mktemp -t howfewbytes-tunnel)"
+		while :; do
+			cloudflared tunnel --no-autoupdate --url "http://localhost:$PORT" 2>&1 | tee "$log" |
+				grep --line-buffered -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | grep --line-buffered -v '//api\.' |
+				while read -r url; do
+					[ "$url" = "${seen:-}" ] && continue
+					seen="$url"
+					if [ "$PUBLISH" = 1 ] && command -v netlify > /dev/null && publish "$url"; then
+						printf '\n  Share this link with the players:  %s\n  (it is using this laptop through %s)\n\n' "$SITE" "$url"
+					else
+						printf '\n  Share this link with the players:  %s\n\n' "$url"
+					fi
+				done || true
+			echo "The tunnel stopped: $(grep -E 'ERR|error' "$log" | tail -1 | cut -c1-160)"
+			echo "Starting a new one in 5 s..."
+			sleep 5
+		done
+	) &
 fi
 wait
